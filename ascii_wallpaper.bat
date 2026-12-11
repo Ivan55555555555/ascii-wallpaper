@@ -258,7 +258,7 @@ function Add-Combo($label, $y, $items, $index) {
 function Add-Number($label, $y, $min, $max, $val) {
   [void](Add-Ctl Label $label 10 $y 140)
   $c = Add-Ctl NumericUpDown '' 150 $y 100
-  $c.Minimum = $min; $c.Maximum = $max; $c.Value = $val; $c
+  $c.Minimum = $min; $c.Maximum = $max; $c.Value = $c.Maximum; $c.Value = $val; $c
 }
 function Add-Check($label, $y, $val) { $c = Add-Ctl CheckBox $label 10 $y 240; $c.Checked = $val; $c }
 
@@ -282,7 +282,7 @@ $bPreview = Add-Ctl Button 'Превью' 10 450 240
 $bSet = Add-Ctl Button 'Поставить на обои' 10 480 240
 $bUndo = Add-Ctl Button 'Вернуть прежние обои' 10 510 240
 $view = Add-Ctl PictureBox '' 265 10 505
-$view.Height = 480; $view.SizeMode = 'Zoom'; $view.BackColor = 'Black'
+$view.Height = 480; $view.SizeMode = 'CenterImage'; $view.BackColor = 'Black'
 
 [void](Add-Ctl Label 'Кадров/с' 265 535 70)
 $nFps = Add-Ctl NumericUpDown '' 340 535 60
@@ -316,6 +316,19 @@ function Invoke-Safe($action) {
   finally { $form.Cursor = 'Default' }
 }
 
+function Show-Preview {
+  if (-not $state.big) { return }
+  $w = [Math]::Max(1, $view.ClientSize.Width); $h = [Math]::Max(1, $view.ClientSize.Height)
+  $k = [Math]::Min($w / $state.big.Width, $h / $state.big.Height)
+  $t = New-Object Drawing.Bitmap ([int][Math]::Max(1, $state.big.Width * $k)), ([int][Math]::Max(1, $state.big.Height * $k))
+  $tg = [Drawing.Graphics]::FromImage($t)
+  $tg.InterpolationMode = 'HighQualityBicubic'
+  $tg.DrawImage($state.big, 0, 0, $t.Width, $t.Height)
+  $tg.Dispose()
+  if ($view.Image) { $view.Image.Dispose() }
+  $view.Image = $t
+}
+
 $bPhoto.Add_Click({ Invoke-Safe { Select-Photos } })
 $bBg.Add_Click({
   $d = New-Object Windows.Forms.ColorDialog
@@ -328,7 +341,11 @@ $bFolder.Add_Click({
 $bPreview.Add_Click({ Invoke-Safe {
   Read-Window
   if (-not $state.files) { Select-Photos }
-  if ($state.files) { $view.Image = New-Picture $state.files $cfg.multi }
+  if ($state.files) {
+    if ($state.big) { $state.big.Dispose() }
+    $state.big = New-Picture $state.files $cfg.multi
+    Show-Preview
+  }
 } })
 $bSet.Add_Click({ Invoke-Safe {
   Read-Window
@@ -371,6 +388,7 @@ foreach ($c in $form.Controls) {
   elseif ($c.Left -ge 260 -and $c.Top -ge 490) { $c.Anchor = 'Bottom,Left' }
 }
 $view.Anchor = 'Top,Left,Bottom,Right'
+$view.Add_Resize({ Show-Preview })
 $status.Anchor = 'Bottom,Left,Right'
 $form.Scale((New-Object Drawing.SizeF($scale, $scale)))
 $form.MinimumSize = $form.Size
