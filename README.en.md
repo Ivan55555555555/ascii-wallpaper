@@ -24,6 +24,12 @@ A window with preview (interface in Russian). Styles: color, matrix, amber, blac
 
 The menu item and slideshow are turned on and off with their checkbox and the "Поставить на обои" (set wallpaper) button. Settings and a copy of the program are stored in `%LOCALAPPDATA%\AsciiWallpaper`.
 
+## Video
+
+The "Видео в ASCII-обои" (video to ASCII wallpaper) button turns a clip into an ASCII animation (mp4). It needs [ffmpeg](https://ffmpeg.org) (`winget install Gyan.FFmpeg`) and the free [Lively Wallpaper](https://www.rocksdanister.com/lively/), which plays the video on the desktop.
+
+Rendering is slow because every frame is drawn separately, so the defaults are 10 fps and the first 10 seconds. Increase the symbol size to speed it up. Unlike static wallpapers, video wallpapers run constantly and use Lively's resources.
+
 ---
 
 [![Русский](https://img.shields.io/badge/lang-Русский-blue)](README.md)

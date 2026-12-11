@@ -23,7 +23,7 @@ $reg = 'HKCU:\Control Panel\Desktop'
 $menuKey = 'HKCU:\Software\Classes\SystemFileAssociations\image\shell\AsciiWallpaper'
 
 $cfg = @{ style=0; chars=0; name='ASCII'; size=10; bg=-16777216; edges=$false; auto=$true
-          bright=0; contrast=100; multi=$false; slide=$false; folder=''; minutes=60; menu=$false }
+          bright=0; contrast=100; multi=$false; slide=$false; folder=''; minutes=60; menu=$false; fps=10; secs=10 }
 if (Test-Path $cfgFile) {
   (Get-Content $cfgFile -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $cfg[$_.Name] = $_.Value }
 }
@@ -185,6 +185,47 @@ function Get-Photos($folder) {
   @(Get-ChildItem -LiteralPath $folder -File | Where-Object { $_.Extension -match '^\.(jpe?g|png|bmp|gif)$' } | ForEach-Object FullName)
 }
 
+function Convert-Video($video) {
+  $ff = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source
+  if (-not $ff) { throw 'Нужен ffmpeg. В PowerShell выполни: winget install Gyan.FFmpeg и перезапусти программу.' }
+  $fr = Join-Path $dir 'frames_in'; $fo = Join-Path $dir 'frames_out'
+  $mp4 = Join-Path $dir 'ascii_video.mp4'
+  foreach ($d in $fr, $fo) {
+    if (Test-Path $d) { Remove-Item $d -Recurse -Force }
+    [void](New-Item $d -ItemType Directory)
+  }
+  $btns = @($form.Controls | Where-Object { $_ -is [Windows.Forms.Button] })
+  foreach ($x in $btns) { $x.Enabled = $false }
+  try {
+    $status.Text = 'Извлекаю кадры...'; [Windows.Forms.Application]::DoEvents()
+    & $ff -v error -y -i $video -t $cfg.secs -vf "fps=$($cfg.fps),scale='min(1280,iw)':-2" "$fr\%04d.png"
+    $frames = @(Get-ChildItem $fr -Filter *.png | Sort-Object Name)
+    if (-not $frames) { throw 'ffmpeg не смог прочитать видео' }
+    $n = 0
+    foreach ($f in $frames) {
+      $n++; $status.Text = "Кадр $n из $($frames.Count)"; [Windows.Forms.Application]::DoEvents()
+      $bmp = New-Picture @($f.FullName) $false
+      $bmp.Save((Join-Path $fo $f.Name), [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+    }
+    $status.Text = 'Собираю видео...'; [Windows.Forms.Application]::DoEvents()
+    & $ff -v error -y -framerate $cfg.fps -i "$fo\%04d.png" -vf 'pad=ceil(iw/2)*2:ceil(ih/2)*2' -c:v libx264 -pix_fmt yuv420p -crf 20 $mp4
+    if (-not (Test-Path $mp4)) { throw 'Не удалось собрать видео' }
+  } finally {
+    foreach ($x in $btns) { $x.Enabled = $true }
+    foreach ($d in $fr, $fo) { if (Test-Path $d) { Remove-Item $d -Recurse -Force } }
+  }
+  $lively = @("$env:LOCALAPPDATA\Programs\Lively Wallpaper\livelycu.exe") + (Get-Command livelycu.exe -ErrorAction SilentlyContinue).Source |
+            Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+  if ($lively) {
+    & $lively setwp --file $mp4
+    $status.Text = 'Готово, видео отправлено в Lively'
+  } else {
+    Start-Process explorer.exe "/select,`"$mp4`""
+    $status.Text = 'Готово: добавь файл в Lively'
+    [void][Windows.Forms.MessageBox]::Show("Видео готово: $mp4`nУстанови Lively Wallpaper (бесплатно) и перетащи файл в его окно.", 'ASCII-видео')
+  }
+}
+
 # --- background runs: slideshow and right-click menu ---
 if ($mode -eq 'slide') { Set-Ascii @(Get-Photos $cfg.folder | Sort-Object { Get-Random }); exit }
 if ($mode -eq 'set') { Set-Ascii @($argImg); exit }
@@ -232,13 +273,22 @@ $bPreview = Add-Ctl Button 'Превью' 10 450 240
 $bSet = Add-Ctl Button 'Поставить на обои' 10 480 240
 $bUndo = Add-Ctl Button 'Вернуть прежние обои' 10 510 240
 $view = Add-Ctl PictureBox '' 265 10 505
-$view.Height = 540; $view.SizeMode = 'Zoom'; $view.BackColor = 'Black'
+$view.Height = 480; $view.SizeMode = 'Zoom'; $view.BackColor = 'Black'
+
+[void](Add-Ctl Label 'Кадров/с' 265 535 70)
+$nFps = Add-Ctl NumericUpDown '' 340 535 60
+$nFps.Minimum = 1; $nFps.Maximum = 30; $nFps.Value = $cfg.fps
+[void](Add-Ctl Label 'Секунд' 410 535 60)
+$nSecs = Add-Ctl NumericUpDown '' 475 535 60
+$nSecs.Minimum = 1; $nSecs.Maximum = 120; $nSecs.Value = $cfg.secs
+$bVideo = Add-Ctl Button 'Видео в ASCII-обои' 265 495 240
+$status = Add-Ctl Label '' 515 500 260
 
 function Read-Window {
   $cfg.style = $cStyle.SelectedIndex; $cfg.chars = $cChars.SelectedIndex; $cfg.name = $tName.Text
   $cfg.size = [int]$nSize.Value; $cfg.bright = [int]$nBright.Value; $cfg.contrast = [int]$nContr.Value
   $cfg.auto = $kAuto.Checked; $cfg.edges = $kEdges.Checked; $cfg.multi = $kMulti.Checked
-  $cfg.menu = $kMenu.Checked; $cfg.slide = $kSlide.Checked; $cfg.minutes = [int]$nMin.Value
+  $cfg.fps = [int]$nFps.Value; $cfg.secs = [int]$nSecs.Value; $cfg.menu = $kMenu.Checked; $cfg.slide = $kSlide.Checked; $cfg.minutes = [int]$nMin.Value
   $cfg | ConvertTo-Json | Set-Content $cfgFile -Encoding UTF8
 }
 function Select-Photos {
@@ -293,6 +343,12 @@ $bUndo.Add_Click({ Invoke-Safe {
   $kSlide.Checked = $false; Read-Window
   $old = Get-Content $oldFile -Raw -Encoding UTF8 | ConvertFrom-Json
   Apply-Wallpaper ([string]$old.path) $old.style $old.tile
+} })
+
+$bVideo.Add_Click({ Invoke-Safe {
+  $d = New-Object Windows.Forms.OpenFileDialog
+  $d.Filter = 'Видео|*.mp4;*.mkv;*.avi;*.mov;*.webm;*.gif'
+  if ($d.ShowDialog() -eq 'OK') { Read-Window; Convert-Video $d.FileName }
 } })
 
 $g0 = $form.CreateGraphics(); $scale = $g0.DpiX / 96; $g0.Dispose()
