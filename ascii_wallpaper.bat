@@ -23,7 +23,7 @@ $reg = 'HKCU:\Control Panel\Desktop'
 $menuKey = 'HKCU:\Software\Classes\SystemFileAssociations\image\shell\AsciiWallpaper'
 
 $cfg = @{ style=0; chars=0; name='ASCII'; size=10; bg=-16777216; edges=$false; auto=$true
-          bright=0; contrast=100; multi=$false; slide=$false; folder=''; minutes=60; menu=$false; fps=10; secs=10 }
+          bright=0; contrast=100; multi=$false; slide=$false; folder=''; minutes=60; menu=$false; fps=10; secs=10; fit=1 }
 if (Test-Path $cfgFile) {
   (Get-Content $cfgFile -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $cfg[$_.Name] = $_.Value }
 }
@@ -54,6 +54,12 @@ function Render-Area($g, $file, $area) {
   $sg = [Drawing.Graphics]::FromImage($small)
   $sg.InterpolationMode = 'HighQualityBicubic'
   $from = New-Object Drawing.RectangleF((($img.Width - $sw) / 2), (($img.Height - $sh) / 2), $sw, $sh)
+  if ($cfg.fit -ge 1) { $from = New-Object Drawing.RectangleF(0, 0, $img.Width, $img.Height) }
+  if ($cfg.fit -eq 2) {
+    $m = [Math]::Min($area.Width / $img.Width, $area.Height / $img.Height)
+    $gw = $img.Width * $m * $nx / $area.Width; $gh = $img.Height * $m * $ny / $area.Height
+    $to = New-Object Drawing.RectangleF((($nx - $gw) / 2), (($ny - $gh) / 2), $gw, $gh)
+  }
   $to = New-Object Drawing.RectangleF(0, 0, $nx, $ny)
   $sg.DrawImage($img, $to, $from, [Drawing.GraphicsUnit]::Pixel)
   $sg.Dispose(); $img.Dispose(); $ms.Dispose()
@@ -236,7 +242,7 @@ if ($mode -eq 'set') { Set-Ascii @($argImg); exit }
 # --- window ---
 [Windows.Forms.Application]::EnableVisualStyles()
 $form = New-Object Windows.Forms.Form
-$form.Text = 'ASCII Wallpaper'; $form.ClientSize = '780,560'; $form.StartPosition = 'CenterScreen'
+$form.Text = 'ASCII Wallpaper'; $form.ClientSize = '780,590'; $form.StartPosition = 'CenterScreen'
 $state = @{ files = @() }
 if ($env:IMG) { $state.files = @($env:IMG) }
 
@@ -286,12 +292,17 @@ $nSecs = Add-Ctl NumericUpDown '' 475 535 60
 $nSecs.Minimum = 1; $nSecs.Maximum = 120; $nSecs.Value = $cfg.secs
 $bVideo = Add-Ctl Button 'Видео в ASCII-обои' 265 495 240
 $status = Add-Ctl Label '' 515 500 260
+[void](Add-Ctl Label 'Размер фото' 265 565 85)
+$cFit = Add-Ctl ComboBox '' 355 565 260
+$cFit.DropDownStyle = 'DropDownList'
+$cFit.Items.AddRange(@('Заполнить с обрезкой', 'Растянуть на весь экран', 'Вписать целиком (с полями)'))
+$cFit.SelectedIndex = $cfg.fit
 
 function Read-Window {
   $cfg.style = $cStyle.SelectedIndex; $cfg.chars = $cChars.SelectedIndex; $cfg.name = $tName.Text
   $cfg.size = [int]$nSize.Value; $cfg.bright = [int]$nBright.Value; $cfg.contrast = [int]$nContr.Value
   $cfg.auto = $kAuto.Checked; $cfg.edges = $kEdges.Checked; $cfg.multi = $kMulti.Checked
-  $cfg.fps = [int]$nFps.Value; $cfg.secs = [int]$nSecs.Value; $cfg.menu = $kMenu.Checked; $cfg.slide = $kSlide.Checked; $cfg.minutes = [int]$nMin.Value
+  $cfg.fit = $cFit.SelectedIndex; $cfg.fps = [int]$nFps.Value; $cfg.secs = [int]$nSecs.Value; $cfg.menu = $kMenu.Checked; $cfg.slide = $kSlide.Checked; $cfg.minutes = [int]$nMin.Value
   $cfg | ConvertTo-Json | Set-Content $cfgFile -Encoding UTF8
 }
 function Select-Photos {
