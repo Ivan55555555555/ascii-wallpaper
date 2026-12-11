@@ -20,7 +20,7 @@ The photo is cropped to the primary screen's aspect ratio, and the brightness of
 
 ## Features
 
-A window with preview (interface in Russian). Styles: color, matrix, amber, black and white, custom background. Characters: classic, blocks, 0 and 1, Braille dots, your name. Edges, brightness, contrast and auto contrast. Different photos per monitor, slideshow, wallpaper restore, right-click menu item (under "Show more options" on Windows 11).
+A window with preview (interface in Russian). Styles: color, matrix, amber, black and white, neon, ice, fire, sunset, rainbow, sepia, purple, custom color and custom background. Characters: classic, blocks, 0 and 1, Braille dots, your name, detailed ramp, dots, katakana, HEX, math symbols. Edges, brightness, contrast and auto contrast. Different photos per monitor, slideshow, wallpaper restore, right-click menu item (under "Show more options" on Windows 11).
 
 The menu item and slideshow are turned on and off with their checkbox and the "Поставить на обои" (set wallpaper) button. Settings and a copy of the program are stored in `%LOCALAPPDATA%\AsciiWallpaper`.
 

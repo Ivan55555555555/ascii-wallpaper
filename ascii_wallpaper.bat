@@ -23,9 +23,13 @@ $reg = 'HKCU:\Control Panel\Desktop'
 $menuKey = 'HKCU:\Software\Classes\SystemFileAssociations\image\shell\AsciiWallpaper'
 
 $cfg = @{ style=0; chars=0; name='ASCII'; size=10; bg=-16777216; edges=$false; auto=$true
-          bright=0; contrast=100; multi=$false; slide=$false; folder=''; minutes=60; menu=$false; fps=10; secs=10; fit=1 }
+          bright=0; contrast=100; multi=$false; slide=$false; folder=''; minutes=60; menu=$false; fps=10; secs=10; fit=1; fg=-16725761 }
 if (Test-Path $cfgFile) {
   (Get-Content $cfgFile -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $cfg[$_.Name] = $_.Value }
+}
+
+function Grad($u, $a, $b) {
+  @(($a[0] + ($b[0] - $a[0]) * $u), ($a[1] + ($b[1] - $a[1]) * $u), ($a[2] + ($b[2] - $a[2]) * $u))
 }
 
 function Render-Area($g, $file, $area) {
@@ -94,6 +98,15 @@ function Render-Area($g, $file, $area) {
   $bayer = 0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5
   $word = [string]$cfg.name; if (-not $word.Trim()) { $word = 'ASCII' }
   $n = 0
+  $sets = @{ 2 = '01'; 7 = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ'; 8 = '0123456789ABCDEF'; 9 = '+-=*/<>%^~×÷≠≈∑√∞π' }
+  $ramps = @{
+    0 = ' .:-=+*#%@'
+    1 = ' ' + [char]0x2591 + [char]0x2592 + [char]0x2593 + [char]0x2588
+    5 = ' .`''^",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$'
+    6 = ' ' + [char]0xB7 + [char]0x2022 + [char]0x25CF
+  }
+  $rng = New-Object Random
+  $rand = $sets.ContainsKey([int]$cfg.chars) -or $cfg.chars -eq 4
   $stepX = $cw; $stepY = $size
   if ($braille) { $stepX = $cw / 2; $stepY = $size / 4; $dot = [single][Math]::Max(1, $stepY * 0.8) }
   $g.SetClip($area)
@@ -111,20 +124,20 @@ function Render-Area($g, $file, $area) {
       $edge = $null -ne $ch
       if (-not $edge) {
         if ($braille) { if ($v / 16 -le $bayer[($y % 4) * 4 + ($x % 4)] + 0.5) { continue } }
-        elseif ($cfg.chars -eq 2 -or $cfg.chars -eq 4) {
+        elseif ($rand) {
           if ($v -lt 40) { continue }
-          if ($cfg.chars -eq 2) { $ch = [string](Get-Random -Maximum 2) }
-          else { $ch = [string]$word[$n % $word.Length]; $n++ }
+          if ($cfg.chars -eq 4) { $ch = [string]$word[$n % $word.Length]; $n++ }
+          else { $set = $sets[[int]$cfg.chars]; $ch = [string]$set[$rng.Next($set.Length)] }
         } else {
-          $ramp = ' .:-=+*#%@'
-          if ($cfg.chars -eq 1) { $ramp = ' ' + [char]0x2591 + [char]0x2592 + [char]0x2593 + [char]0x2588 }
+          $ramp = $ramps[[int]$cfg.chars]
           $ch = [string]$ramp[[int][Math]::Floor($v / 256 * $ramp.Length)]
           if ($ch -eq ' ') { continue }
         }
       }
       $t = 1.0
-      if ($cfg.chars -eq 2 -or $cfg.chars -eq 4) { $t = 0.25 + 0.75 * $v / 255 }
+      if ($rand) { $t = 0.25 + 0.75 * $v / 255 }
       if ($edge) { $t = 1.0 }
+      $u = $v / 255; $cc = $null
       switch ($cfg.style) {
         0 { $p = [Drawing.Color]::FromArgb($px[$i])
             $max = [Math]::Max(1, [Math]::Max($p.R, [Math]::Max($p.G, $p.B)))
@@ -132,8 +145,22 @@ function Render-Area($g, $file, $area) {
             $cr = $p.R * $f; $cg = $p.G * $f; $cb = $p.B * $f }
         1 { $cr = 0; $cg = 230 * $t; $cb = 90 * $t }
         2 { $cr = 255 * $t; $cg = 176 * $t; $cb = 0 }
+        4 { $cc = Grad $u @(255,40,200) @(0,240,255) }
+        5 { $cc = Grad $u @(30,90,255) @(220,245,255) }
+        6 { if ($u -lt 0.5) { $cc = Grad ($u * 2) @(150,0,0) @(255,120,0) } else { $cc = Grad (($u - 0.5) * 2) @(255,120,0) @(255,255,180) } }
+        7 { if ($u -lt 0.5) { $cc = Grad ($u * 2) @(80,0,140) @(255,80,60) } else { $cc = Grad (($u - 0.5) * 2) @(255,80,60) @(255,210,100) } }
+        8 { $hh = $x / $nx * 6; $i6 = [int][Math]::Floor($hh); $f = $hh - $i6; $q = 1 - $f
+            switch ($i6 % 6) {
+              0 { $cc = @(1, $f, 0) } 1 { $cc = @($q, 1, 0) } 2 { $cc = @(0, 1, $f) }
+              3 { $cc = @(0, $q, 1) } 4 { $cc = @($f, 0, 1) } default { $cc = @(1, 0, $q) }
+            }
+            $m = (0.4 + 0.6 * $u) * 255; $cc = @(($cc[0] * $m), ($cc[1] * $m), ($cc[2] * $m)) }
+        9 { $cc = Grad $u @(112,66,20) @(255,240,192) }
+        10 { $cc = Grad $u @(70,0,130) @(230,160,255) }
+        11 { $p = [Drawing.Color]::FromArgb($cfg.fg); $m = 0.25 + 0.75 * $u; $cc = @(($p.R * $m), ($p.G * $m), ($p.B * $m)) }
         default { $cr = 235 * $t; $cg = 235 * $t; $cb = 235 * $t }
       }
+      if ($cc) { $cr = $cc[0] * $t; $cg = $cc[1] * $t; $cb = $cc[2] * $t }
       $key = [Drawing.Color]::FromArgb([int]$cr, [int]$cg, [int]$cb).ToArgb()
       if (-not $brushes[$key]) { $brushes[$key] = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb($key)) }
       $xx = [single]($area.X + $x * $stepX); $yy = [single]($area.Y + $y * $stepY)
@@ -263,14 +290,15 @@ function Add-Number($label, $y, $min, $max, $val) {
 function Add-Check($label, $y, $val) { $c = Add-Ctl CheckBox $label 10 $y 240; $c.Checked = $val; $c }
 
 $bPhoto = Add-Ctl Button 'Выбрать фото' 10 10 240
-$cStyle = Add-Combo 'Стиль' 45 @('Цветной','Матрица','Янтарный','Чёрно-белый') $cfg.style
-$cChars = Add-Combo 'Символы' 75 @('Классика','Блоки','0 и 1','Брайль (точки)','Моё имя') $cfg.chars
+$cStyle = Add-Combo 'Стиль' 45 @('Цветной','Матрица','Янтарный','Чёрно-белый','Неон','Лёд','Огонь','Закат','Радуга','Сепия','Фиолетовый','Свой цвет') $cfg.style
+$cChars = Add-Combo 'Символы' 75 @('Классика','Блоки','0 и 1','Брайль (точки)','Моё имя','Подробная','Точки','Катакана','HEX','Математика') $cfg.chars
 [void](Add-Ctl Label 'Имя' 10 105 90)
 $tName = Add-Ctl TextBox $cfg.name 100 105 150
 $nSize = Add-Number 'Размер символа' 135 6 30 $cfg.size
 $nBright = Add-Number 'Яркость' 165 -100 100 $cfg.bright
 $nContr = Add-Number 'Контраст, %' 195 50 200 $cfg.contrast
-$bBg = Add-Ctl Button 'Цвет фона' 10 225 240
+$bBg = Add-Ctl Button 'Цвет фона' 10 225 118
+$bFg = Add-Ctl Button 'Цвет символов' 132 225 118
 $kAuto = Add-Check 'Автоконтраст' 255 $cfg.auto
 $kEdges = Add-Check 'Контуры' 280 $cfg.edges
 $kMulti = Add-Check 'Разные фото на мониторы' 305 $cfg.multi
@@ -333,6 +361,10 @@ $bPhoto.Add_Click({ Invoke-Safe { Select-Photos } })
 $bBg.Add_Click({
   $d = New-Object Windows.Forms.ColorDialog
   if ($d.ShowDialog() -eq 'OK') { $cfg.bg = $d.Color.ToArgb() }
+})
+$bFg.Add_Click({
+  $d = New-Object Windows.Forms.ColorDialog
+  if ($d.ShowDialog() -eq 'OK') { $cfg.fg = $d.Color.ToArgb(); $cStyle.SelectedIndex = 11 }
 })
 $bFolder.Add_Click({
   $d = New-Object Windows.Forms.FolderBrowserDialog
