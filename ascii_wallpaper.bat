@@ -326,8 +326,20 @@ $bPreview = Add-Ctl Button 'Превью' 10 450 240
 $bSet = Add-Ctl Button 'Поставить на обои' 10 480 240
 $bUndo = Add-Ctl Button 'Вернуть прежние обои' 10 510 240
 $bLock = Add-Ctl Button 'Поставить на экран блокировки' 10 540 240
-$view = Add-Ctl PictureBox '' 265 10 505
-$view.Height = 480; $view.SizeMode = 'CenterImage'; $view.BackColor = 'Black'
+$view = Add-Ctl Panel '' 265 10 505
+$view.Height = 480; $view.BackColor = 'Black'
+[Windows.Forms.Panel].GetProperty('DoubleBuffered', [Reflection.BindingFlags]'Instance,NonPublic').SetValue($view, $true, $null)
+$view.Add_Paint({
+  param($sender, $e)
+  $e.Graphics.Clear([Drawing.Color]::Black)
+  $pic = $state.big
+  if (-not $pic) { return }
+  $w = $view.ClientSize.Width; $h = $view.ClientSize.Height
+  $k = [Math]::Min($w / $pic.Width, $h / $pic.Height)
+  $dw = [int]($pic.Width * $k); $dh = [int]($pic.Height * $k)
+  $e.Graphics.InterpolationMode = 'HighQualityBilinear'
+  $e.Graphics.DrawImage($pic, [int](($w - $dw) / 2), [int](($h - $dh) / 2), $dw, $dh)
+})
 
 [void](Add-Ctl Label 'Кадров/с' 265 535 70)
 $nFps = Add-Ctl NumericUpDown '' 340 535 60
@@ -361,18 +373,7 @@ function Invoke-Safe($action) {
   finally { $form.Cursor = 'Default' }
 }
 
-function Show-Preview {
-  if (-not $state.big) { return }
-  $w = [Math]::Max(1, $view.ClientSize.Width); $h = [Math]::Max(1, $view.ClientSize.Height)
-  $k = [Math]::Min($w / $state.big.Width, $h / $state.big.Height)
-  $t = New-Object Drawing.Bitmap ([int][Math]::Max(1, $state.big.Width * $k)), ([int][Math]::Max(1, $state.big.Height * $k))
-  $tg = [Drawing.Graphics]::FromImage($t)
-  $tg.InterpolationMode = 'HighQualityBicubic'
-  $tg.DrawImage($state.big, 0, 0, $t.Width, $t.Height)
-  $tg.Dispose()
-  if ($view.Image) { $view.Image.Dispose() }
-  $view.Image = $t
-}
+function Show-Preview { $view.Invalidate() }
 
 $bPhoto.Add_Click({ Invoke-Safe { Select-Photos } })
 $bBg.Add_Click({
@@ -445,18 +446,30 @@ $bLock.Add_Click({ Invoke-Safe {
 } })
 
 $g0 = $form.CreateGraphics(); $scale = $g0.DpiX / 96; $g0.Dispose()
-foreach ($c in $form.Controls) {
-  if ($c.Left -lt 260 -and $c.Top -ge 450) { $c.Anchor = 'Bottom,Left' }
-  elseif ($c.Left -ge 260 -and $c.Top -ge 490) { $c.Anchor = 'Bottom,Left' }
+function New-Panel($dock) {
+  $x = New-Object Windows.Forms.Panel
+  $x.Dock = $dock
+  $x
 }
-$view.Add_Resize({ Show-Preview })
-$status.Anchor = 'Bottom,Left,Right'
+$pl = New-Panel 'Left'; $pl.Width = 260
+$plTop = New-Panel 'Fill'
+$plBot = New-Panel 'Bottom'; $plBot.Height = 150
+$pb = New-Panel 'Bottom'; $pb.Height = 100
+$main = New-Panel 'Fill'; $main.Padding = '5,10,10,0'
+foreach ($c in @($form.Controls)) {
+  if ($c -eq $view) { continue }
+  if ($c.Left -lt 260) {
+    if ($c.Top -ge 450) { $c.Top -= 440; $c.Parent = $plBot } else { $c.Parent = $plTop }
+  } else {
+    $c.Left -= 260; $c.Top -= 490; $c.Parent = $pb
+  }
+}
+$view.Dock = 'Fill'; $view.Parent = $main
+$pb.Parent = $main
+$plTop.Parent = $pl; $plBot.Parent = $pl
+$form.Controls.Add($main); $form.Controls.Add($pl)
+$view.BringToFront(); $plTop.BringToFront(); $main.BringToFront()
+$view.Add_Resize({ $view.Invalidate() })
 $form.Scale((New-Object Drawing.SizeF($scale, $scale)))
 $form.MinimumSize = $form.Size
-$state.mr = $form.ClientSize.Width - $view.Right
-$state.mb = $form.ClientSize.Height - $view.Bottom
-$form.Add_Resize({
-  $view.Width = [Math]::Max(10, $form.ClientSize.Width - $view.Left - $state.mr)
-  $view.Height = [Math]::Max(10, $form.ClientSize.Height - $view.Top - $state.mb)
-})
 [void]$form.ShowDialog()
