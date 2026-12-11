@@ -29,7 +29,10 @@ if (Test-Path $cfgFile) {
 }
 
 function Render-Area($g, $file, $area) {
-  $img = [Drawing.Image]::FromFile($file)
+  try { $bytes = [IO.File]::ReadAllBytes($file) }
+  catch { $bytes = [IO.File]::ReadAllBytes('\\?\' + $file) }
+  $ms = New-Object IO.MemoryStream (, $bytes)
+  $img = [Drawing.Image]::FromStream($ms)
   if ($img.PropertyIdList -contains 274) {
     switch ($img.GetPropertyItem(274).Value[0]) {
       3 { $img.RotateFlip('Rotate180FlipNone') }
@@ -53,7 +56,7 @@ function Render-Area($g, $file, $area) {
   $from = New-Object Drawing.RectangleF((($img.Width - $sw) / 2), (($img.Height - $sh) / 2), $sw, $sh)
   $to = New-Object Drawing.RectangleF(0, 0, $nx, $ny)
   $sg.DrawImage($img, $to, $from, [Drawing.GraphicsUnit]::Pixel)
-  $sg.Dispose(); $img.Dispose()
+  $sg.Dispose(); $img.Dispose(); $ms.Dispose()
 
   $px = New-Object 'int[]' ($nx * $ny)
   $lm = New-Object 'double[]' ($nx * $ny)
@@ -352,5 +355,12 @@ $bVideo.Add_Click({ Invoke-Safe {
 } })
 
 $g0 = $form.CreateGraphics(); $scale = $g0.DpiX / 96; $g0.Dispose()
+foreach ($c in $form.Controls) {
+  if ($c.Left -lt 260 -and $c.Top -ge 450) { $c.Anchor = 'Bottom,Left' }
+  elseif ($c.Left -ge 260 -and $c.Top -ge 490) { $c.Anchor = 'Bottom,Left' }
+}
+$view.Anchor = 'Top,Left,Bottom,Right'
+$status.Anchor = 'Bottom,Left,Right'
 $form.Scale((New-Object Drawing.SizeF($scale, $scale)))
+$form.MinimumSize = $form.Size
 [void]$form.ShowDialog()
