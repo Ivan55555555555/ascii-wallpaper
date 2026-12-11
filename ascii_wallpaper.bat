@@ -449,9 +449,14 @@ foreach ($c in $form.Controls) {
   if ($c.Left -lt 260 -and $c.Top -ge 450) { $c.Anchor = 'Bottom,Left' }
   elseif ($c.Left -ge 260 -and $c.Top -ge 490) { $c.Anchor = 'Bottom,Left' }
 }
-$view.Anchor = 'Top,Left,Bottom,Right'
 $view.Add_Resize({ Show-Preview })
 $status.Anchor = 'Bottom,Left,Right'
 $form.Scale((New-Object Drawing.SizeF($scale, $scale)))
 $form.MinimumSize = $form.Size
+$state.mr = $form.ClientSize.Width - $view.Right
+$state.mb = $form.ClientSize.Height - $view.Bottom
+$form.Add_Resize({
+  $view.Width = [Math]::Max(10, $form.ClientSize.Width - $view.Left - $state.mr)
+  $view.Height = [Math]::Max(10, $form.ClientSize.Height - $view.Top - $state.mb)
+})
 [void]$form.ShowDialog()
