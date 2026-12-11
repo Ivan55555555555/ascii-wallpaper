@@ -262,6 +262,22 @@ function Convert-Video($video) {
   }
 }
 
+function Set-LockScreen($file) {
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime
+  [void][Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+  [void][Windows.System.UserProfile.LockScreen, Windows.System.UserProfile, ContentType = WindowsRuntime]
+  [void][Windows.Foundation.IAsyncAction, Windows.Foundation, ContentType = WindowsRuntime]
+  $ext = [System.WindowsRuntimeSystemExtensions]
+  $opTask = $ext.GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+  } | Select-Object -First 1
+  $t = $opTask.MakeGenericMethod([Windows.Storage.StorageFile]).Invoke($null, @([Windows.Storage.StorageFile]::GetFileFromPathAsync($file)))
+  [void]$t.Wait(-1)
+  $actTask = $ext.GetMethod('AsTask', [Type[]]@([Windows.Foundation.IAsyncAction]))
+  $t2 = $actTask.Invoke($null, @([Windows.System.UserProfile.LockScreen]::SetImageFileAsync($t.Result)))
+  [void]$t2.Wait(-1)
+}
+
 # --- background runs: slideshow and right-click menu ---
 if ($mode -eq 'slide') { Set-Ascii @(Get-Photos $cfg.folder | Sort-Object { Get-Random }); exit }
 if ($mode -eq 'set') { Set-Ascii @($argImg); exit }
@@ -309,6 +325,7 @@ $nMin = Add-Number 'Менять раз в, мин' 410 1 1440 $cfg.minutes
 $bPreview = Add-Ctl Button 'Превью' 10 450 240
 $bSet = Add-Ctl Button 'Поставить на обои' 10 480 240
 $bUndo = Add-Ctl Button 'Вернуть прежние обои' 10 510 240
+$bLock = Add-Ctl Button 'Поставить на экран блокировки' 10 540 240
 $view = Add-Ctl PictureBox '' 265 10 505
 $view.Height = 480; $view.SizeMode = 'CenterImage'; $view.BackColor = 'Black'
 
@@ -412,6 +429,19 @@ $bVideo.Add_Click({ Invoke-Safe {
   $d = New-Object Windows.Forms.OpenFileDialog
   $d.Filter = 'Видео|*.mp4;*.mkv;*.avi;*.mov;*.webm;*.gif'
   if ($d.ShowDialog() -eq 'OK') { Read-Window; Convert-Video $d.FileName }
+} })
+
+$bLock.Add_Click({ Invoke-Safe {
+  Read-Window
+  if (-not $state.files) { Select-Photos }
+  if ($state.files) {
+    $bmp = New-Picture $state.files $false
+    $lf = Join-Path $dir ('lock_' + (Get-Date -Format 'yyyyMMddHHmmss') + '.png')
+    $bmp.Save($lf, [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+    Set-LockScreen $lf
+    Get-ChildItem $dir -Filter 'lock_*.png' | Where-Object { $_.FullName -ne $lf } | Remove-Item -ErrorAction SilentlyContinue
+    $status.Text = 'Экран блокировки обновлён'
+  }
 } })
 
 $g0 = $form.CreateGraphics(); $scale = $g0.DpiX / 96; $g0.Dispose()
