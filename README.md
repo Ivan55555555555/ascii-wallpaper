@@ -25,7 +25,7 @@
 Меню и слайдшоу включаются и выключаются галочкой и кнопкой «Поставить на обои». Настройки и копия программы лежат в `%LOCALAPPDATA%\AsciiWallpaper`.
 
 ---
- 
+
 [![Русский](https://img.shields.io/badge/lang-Русский-blue)](README.md)
 [![Українська](https://img.shields.io/badge/lang-Українська-yellow)](README.uk.md)
 [![English](https://img.shields.io/badge/lang-English-red)](README.en.md)
